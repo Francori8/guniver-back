@@ -1,10 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { MikroORM } from '@mikro-orm/core';
 import cookieParser from 'cookie-parser';
 import * as bcrypt from 'bcrypt';
 import { AppModule } from '../../src/app.module';
-import { createValidationPipe } from '../../src/common/pipes/validation.pipe';
+import { configureApp } from '../../src/common/configure-app';
 import { RoleName } from '../../src/shared/Types/roles.enum';
 import { Role } from '../../src/modules/Role/role.entity';
 import { User } from '../../src/modules/User/user.entity';
@@ -23,9 +24,9 @@ export async function createTestApp(
   configureModule?.(moduleBuilder);
   const moduleFixture: TestingModule = await moduleBuilder.compile();
 
-  const app = moduleFixture.createNestApplication();
+  const app = moduleFixture.createNestApplication<NestExpressApplication>();
   app.use(cookieParser());
-  app.useGlobalPipes(createValidationPipe());
+  configureApp(app);
   await app.init();
 
   const orm = app.get(MikroORM);

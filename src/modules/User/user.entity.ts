@@ -6,6 +6,7 @@ import {
   ManyToOne,
   OneToMany,
   Collection,
+  Opt,
 } from '@mikro-orm/core';
 import { Role } from '../Role/role.entity';
 
@@ -41,11 +42,24 @@ export class User {
   @Property()
   isActive: boolean = true;
 
+  // Los tokens de invitación y de reset se guardan hasheados (SHA-256): el
+  // valor en claro solo viaja en el link del mail. Ver Auth/token.util.ts.
   @Property({ nullable: true, hidden: true })
   inviteToken?: string;
 
   @Property({ nullable: true, hidden: true })
   inviteTokenExpiresAt?: Date;
+
+  @Property({ nullable: true, hidden: true })
+  passwordResetToken?: string;
+
+  @Property({ nullable: true, hidden: true })
+  passwordResetTokenExpiresAt?: Date;
+
+  // Se incrementa al cambiar la contraseña: los JWT emitidos antes dejan de
+  // valer (JwtStrategy compara el claim `tv` contra este valor).
+  @Property({ default: 0, hidden: true })
+  tokenVersion: Opt<number> = 0;
 
   @Property()
   createdAt?: Date = new Date();

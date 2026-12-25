@@ -3,6 +3,20 @@ export interface BuiltEmail {
   html: string;
 }
 
+/**
+ * heading() y paragraph() reciben HTML (para poder usar <strong>), así que todo
+ * valor que venga de un usuario (nombre, mensaje, título de un apunte) tiene
+ * que pasar por acá antes de interpolarse.
+ */
+export function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export class EmailBuilder {
   private emailSubject = '';
   private blocks: string[] = [];
@@ -28,7 +42,7 @@ export class EmailBuilder {
 
   button(label: string, url: string): this {
     this.blocks.push(
-      `<a href="${url}" style="display:inline-block;margin:8px 0 16px;padding:10px 20px;background-color:#4f46e5;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;border-radius:6px;">${label}</a>`,
+      `<a href="${escapeHtml(url)}" style="display:inline-block;margin:8px 0 16px;padding:10px 20px;background-color:#4f46e5;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;border-radius:6px;">${escapeHtml(label)}</a>`,
     );
     return this;
   }

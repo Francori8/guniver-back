@@ -13,6 +13,7 @@ import { RoleName } from 'src/shared/Types/roles.enum';
 import { MailService } from 'src/modules/Mail/mail.service';
 import { AuditLogService } from 'src/modules/AuditLog/audit_log.service';
 import { AuditAction, AuditEntityType } from 'src/modules/AuditLog/audit_log.entity';
+import { generateToken } from 'src/modules/Auth/token.util';
 
 const INVITE_TOKEN_TTL_HOURS = 72;
 
@@ -42,7 +43,7 @@ export class ApproveAccessRequestService {
       throw new NotFoundException(`Role ${RoleName.STUDENT} not found`);
     }
 
-    const inviteToken = crypto.randomBytes(32).toString('hex');
+    const { token: inviteToken, hash: inviteTokenHash } = generateToken();
     const inviteTokenExpiresAt = new Date(
       Date.now() + INVITE_TOKEN_TTL_HOURS * 60 * 60 * 1000,
     );
@@ -55,7 +56,7 @@ export class ApproveAccessRequestService {
       password: unusablePassword,
       role: studentRole,
       isActive: false,
-      inviteToken,
+      inviteToken: inviteTokenHash,
       inviteTokenExpiresAt,
     });
     await this.userRepository.save(user);

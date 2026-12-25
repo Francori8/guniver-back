@@ -7,6 +7,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
 import { ApiAuth } from 'src/shared/Decorators/api_auth.decorator';
 import { ApiEndpoint } from 'src/shared/Decorators/api_endpoitn_documentation';
@@ -16,16 +17,30 @@ import { CloudinaryService } from './cloudinary.service';
 
 const ADMIN_MAX_FILE_SIZE = 20 * 1024 * 1024;
 const STUDENT_MAX_FILE_SIZE = 10 * 1024 * 1024;
-const STUDENT_ALLOWED_EXTENSIONS = [
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.ppt',
-  '.pptx',
-  '.jpg',
-  '.jpeg',
-  '.png',
-];
+// Primeros bytes (magic bytes) de cada formato permitido a estudiantes: el
+// nombre del archivo lo elige el cliente, así que la extensión sola no alcanza
+// para saber qué se está subiendo.
+const PDF = [0x25, 0x50, 0x44, 0x46]; // %PDF
+const OLE2 = [0xd0, 0xcf, 0x11, 0xe0]; // Office 97-2003 (.doc, .ppt)
+const ZIP = [0x50, 0x4b, 0x03, 0x04]; // Office Open XML (.docx, .pptx)
+const JPEG = [0xff, 0xd8, 0xff];
+const PNG = [0x89, 0x50, 0x4e, 0x47];
+const STUDENT_FILE_SIGNATURES: Record<string, number[]> = {
+  '.pdf': PDF,
+  '.doc': OLE2,
+  '.docx': ZIP,
+  '.ppt': OLE2,
+  '.pptx': ZIP,
+  '.jpg': JPEG,
+  '.jpeg': JPEG,
+  '.png': PNG,
+};
+const STUDENT_ALLOWED_EXTENSIONS = Object.keys(STUDENT_FILE_SIGNATURES);
+
+function contentMatchesExtension(buffer: Buffer, extension: string): boolean {
+  const signature = STUDENT_FILE_SIGNATURES[extension];
+  return !!signature && signature.every((byte, i) => buffer[i] === byte);
+}
 
 @ApiAuth()
 @Controller('uploads')
@@ -48,6 +63,9 @@ export class UploadsController {
       limits: { fileSize: ADMIN_MAX_FILE_SIZE },
     }),
   )
+  // Cada upload ocupa espacio en Cloudinary aunque después no se cree el
+  // material: el límite general (60/min) es demasiado para archivos de 10MB.
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post()
   async upload(@UploadedFile() file: Express.Multer.File | undefined, @Request() req) {
     if (!file) {
@@ -68,6 +86,11 @@ export class UploadsController {
       if (!STUDENT_ALLOWED_EXTENSIONS.includes(extension)) {
         throw new BadRequestException(
           `Extensión no permitida. Formatos aceptados: ${STUDENT_ALLOWED_EXTENSIONS.join(', ')}`,
+        );
+      }
+      if (!contentMatchesExtension(file.buffer, extension)) {
+        throw new BadRequestException(
+          `El contenido del archivo no corresponde a un ${extension}. Exportalo de nuevo o subilo en otro formato.`,
         );
       }
     }

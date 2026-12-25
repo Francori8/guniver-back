@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { RoleName } from '../src/shared/Types/roles.enum';
+import { CloudinaryService } from '../src/modules/Uploads/cloudinary.service';
+import { Role } from '../src/modules/Role/role.entity';
 import {
   createTestApp,
   closeTestApp,
@@ -17,12 +19,13 @@ describe('StudyMaterial (e2e)', () => {
   let adminToken: string;
   let studentToken: string;
   let subjectId: number;
+  let studentRole: Role;
 
   beforeAll(async () => {
     app = await createTestApp();
 
     const adminRole = await seedRole(app, RoleName.ADMIN);
-    const studentRole = await seedRole(app, RoleName.STUDENT);
+    studentRole = await seedRole(app, RoleName.STUDENT);
 
     await seedUser(app, {
       email: 'admin@guniver.test',
@@ -168,5 +171,120 @@ describe('StudyMaterial (e2e)', () => {
 
     expect(rejected.body.status).toBe('rejected');
     expect(rejected.body.rejectionReason).toBe('Contenido duplicado');
+  });
+
+  describe('file ownership and visibility', () => {
+    let otherStudentToken: string;
+    let studentId: number;
+
+    const createAs = (token: string, body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post('/study-materials')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ subjectId, type: 'RESUMENES', resourceUrl: 'https://example.com/r.pdf', ...body });
+
+    beforeAll(async () => {
+      await seedUser(app, {
+        email: 'otra@guniver.test',
+        password: 'OtraPass123',
+        firstName: 'Otra',
+        lastName: 'Alumna',
+        role: studentRole,
+      });
+      otherStudentToken = (
+        await request(app.getHttpServer())
+          .post('/auth/login')
+          .send({ email: 'otra@guniver.test', password: 'OtraPass123' })
+          .expect(201)
+      ).body.access_token;
+
+      studentId = (
+        await request(app.getHttpServer())
+          .get('/auth/me')
+          .set('Authorization', `Bearer ${studentToken}`)
+          .expect(200)
+      ).body.user.id;
+    });
+
+    it('a student cannot attach a Cloudinary file from outside the uploads folder', async () => {
+      const response = await createAs(studentToken, {
+        title: 'Archivo ajeno',
+        cloudinaryPublicId: 'otra-carpeta/archivo',
+        cloudinaryResourceType: 'raw',
+      }).expect(400);
+
+      expect(response.body.message).toContain('no corresponde a un upload');
+    });
+
+    it('nobody can reuse a Cloudinary file already attached to another material', async () => {
+      await createAs(adminToken, {
+        title: 'Oficial con archivo',
+        cloudinaryPublicId: 'guniver/study-materials/oficial-1',
+        cloudinaryResourceType: 'image',
+      }).expect(201);
+
+      const response = await createAs(studentToken, {
+        title: 'Intento de apuntar al oficial',
+        cloudinaryPublicId: 'guniver/study-materials/oficial-1',
+        cloudinaryResourceType: 'image',
+      }).expect(400);
+
+      expect(response.body.message).toContain('ya está asociado');
+    });
+
+    it("GET /study-materials/:id hides another student's pending material", async () => {
+      const created = await createAs(studentToken, { title: 'Pendiente propio' }).expect(201);
+
+      await request(app.getHttpServer())
+        .get(`/study-materials/${created.body.id}`)
+        .set('Authorization', `Bearer ${otherStudentToken}`)
+        .expect(404);
+
+      const own = await request(app.getHttpServer())
+        .get(`/study-materials/${created.body.id}`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .expect(200);
+      expect(own.body.uploadedBy.email).toBeUndefined();
+
+      const asAdmin = await request(app.getHttpServer())
+        .get(`/study-materials/${created.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(asAdmin.body.uploadedBy.email).toBe('student@guniver.test');
+    });
+
+    it('?uploaderId= of another student only lists their approved materials', async () => {
+      const others = await request(app.getHttpServer())
+        .get(`/study-materials?uploaderId=${studentId}`)
+        .set('Authorization', `Bearer ${otherStudentToken}`)
+        .expect(200);
+      expect(others.body.every((m: any) => m.status === 'approved')).toBe(true);
+
+      const own = await request(app.getHttpServer())
+        .get(`/study-materials?uploaderId=${studentId}`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .expect(200);
+      expect(own.body.some((m: any) => m.status === 'pending')).toBe(true);
+    });
+
+    it('rejecting a material deletes its file from Cloudinary', async () => {
+      const destroy = jest
+        .spyOn(app.get(CloudinaryService), 'destroy')
+        .mockResolvedValue(undefined);
+
+      const created = await createAs(studentToken, {
+        title: 'Se va a rechazar',
+        cloudinaryPublicId: 'guniver/study-materials/rechazo-1',
+        cloudinaryResourceType: 'raw',
+      }).expect(201);
+      await request(app.getHttpServer())
+        .patch(`/study-materials/${created.body.id}/reject`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'No corresponde a la materia' })
+        .expect(200);
+
+      expect(destroy).toHaveBeenCalledWith('guniver/study-materials/rechazo-1', 'raw');
+      destroy.mockRestore();
+    });
   });
 });

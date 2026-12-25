@@ -88,10 +88,21 @@ describe('Uploads (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/uploads')
       .set('Authorization', `Bearer ${studentToken}`)
-      .attach('file', Buffer.from('contenido de prueba'), 'apunte.pdf')
+      .attach('file', Buffer.from('%PDF-1.7\ncontenido de prueba'), 'apunte.pdf')
       .expect(201);
 
     expect(response.body.url).toContain('apunte.pdf');
+  });
+
+  it('a student cannot upload a file whose content does not match its extension', async () => {
+    // un ejecutable (cabecera MZ) renombrado a .pdf
+    const response = await request(app.getHttpServer())
+      .post('/uploads')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .attach('file', Buffer.from('MZ\x90\x00contenido'), 'apunte.pdf')
+      .expect(400);
+
+    expect(response.body.message).toContain('no corresponde a un .pdf');
   });
 
   it('a student cannot upload a disallowed extension', async () => {
