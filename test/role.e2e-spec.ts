@@ -12,11 +12,13 @@ import {
 describe('Role (e2e)', () => {
   let app: INestApplication<App>;
   let adminToken: string;
+  let studentToken: string;
 
   beforeAll(async () => {
     app = await createTestApp();
 
     const adminRole = await seedRole(app, RoleName.ADMIN);
+    const studentRole = await seedRole(app, RoleName.STUDENT);
     await seedUser(app, {
       email: 'admin@guniver.test',
       password: 'AdminPass123',
@@ -24,12 +26,25 @@ describe('Role (e2e)', () => {
       lastName: 'User',
       role: adminRole,
     });
+    await seedUser(app, {
+      email: 'student@guniver.test',
+      password: 'StudentPass123',
+      firstName: 'Student',
+      lastName: 'User',
+      role: studentRole,
+    });
 
     const login = await request(app.getHttpServer())
       .post('/auth/login')
       .send({ email: 'admin@guniver.test', password: 'AdminPass123' })
       .expect(201);
     adminToken = login.body.access_token;
+
+    const studentLogin = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'student@guniver.test', password: 'StudentPass123' })
+      .expect(201);
+    studentToken = studentLogin.body.access_token;
   });
 
   afterAll(async () => {
@@ -43,7 +58,15 @@ describe('Role (e2e)', () => {
       .expect(401);
   });
 
-  it('POST /role creates a role for an authenticated user', async () => {
+  it('POST /role is forbidden for a non-admin user', async () => {
+    await request(app.getHttpServer())
+      .post('/role')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ name: 'Moderador' })
+      .expect(403);
+  });
+
+  it('POST /role creates a role for an admin', async () => {
     const response = await request(app.getHttpServer())
       .post('/role')
       .set('Authorization', `Bearer ${adminToken}`)

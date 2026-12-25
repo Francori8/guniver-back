@@ -110,6 +110,11 @@ describe('CareerRequest (e2e)', () => {
 
     expect(Array.isArray(response.body)).toBe(true);
     expect(response.body.length).toBeGreaterThan(0);
+    // el user viene poblado: no debe arrastrar el hash ni el token de reset
+    expect(response.body[0].user.email).toBeDefined();
+    expect(response.body[0].user.password).toBeUndefined();
+    expect(response.body[0].user.inviteToken).toBeUndefined();
+    expect(JSON.stringify(response.body)).not.toContain('$2b$');
   });
 
   it('PATCH /career-requests/:id/approve creates a student profile and marks it approved', async () => {

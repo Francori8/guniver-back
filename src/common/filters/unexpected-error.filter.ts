@@ -51,10 +51,32 @@ async function sendWhatsApp(text: string): Promise<void> {
   }
 }
 
+// Claves cuyo valor nunca sale del server: el mensaje viaja a un tercero
+// (CallMeBot) y un login fallido traía la contraseña en texto plano.
+const SENSITIVE_KEY = /pass|token|secret|authorization|api[-_]?key/i;
+const MAX_REDACT_DEPTH = 6;
+
+export function redactSensitive(value: unknown, depth = 0): unknown {
+  if (depth > MAX_REDACT_DEPTH) return '[...]';
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitive(item, depth + 1));
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, val]) => [
+        key,
+        SENSITIVE_KEY.test(key) ? '[redactado]' : redactSensitive(val, depth + 1),
+      ]),
+    );
+  }
+  return value;
+}
+
 function buildMessages(err: Error, req: Request, status: number): string[] {
   const now = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
   const method = req.method;
-  const path = req.url;
+  // sin query string: puede traer datos y, variándola, saltear el dedup
+  const path = req.path;
 
   const emoji = status >= 500 ? '🚨' : '⚠️';
   const label = status >= 500 ? 'ERROR inesperado' : `Error de lógica (${status})`;
@@ -62,7 +84,7 @@ function buildMessages(err: Error, req: Request, status: number): string[] {
   let bodyStr = '';
   if (req.body && Object.keys(req.body).length > 0) {
     try {
-      bodyStr = '\n📦 Body: ' + JSON.stringify(req.body);
+      bodyStr = '\n📦 Body: ' + JSON.stringify(redactSensitive(req.body));
     } catch {
       bodyStr = '\n📦 Body: [no serializable]';
     }
@@ -100,9 +122,9 @@ export class UnexpectedErrorFilter implements ExceptionFilter {
       const err = new Error(detailStr);
       err.stack = undefined; // errores de negocio no tienen stack útil
 
-      this.logger.warn(`${req.method} ${req.url} → ${status} ${exception.message}`);
+      this.logger.warn(`${req.method} ${req.path} → ${status} ${exception.message}`);
 
-      const sig = `${status}|${req.method}|${req.url}|${exception.message}`;
+      const sig = `${status}|${req.method}|${req.path}|${exception.message}`;
       if (!isDuplicate(sig)) {
         const messages = buildMessages(err, req, status);
         messages.forEach((msg, i) => {

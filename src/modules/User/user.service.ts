@@ -45,20 +45,6 @@ export class UserService {
       adminProfiles: user.adminProfiles ? user.adminProfiles.getItems() : [],
     });
   }
-  // En tu user.service.ts
-  async hashExistingPasswords() {
-    const users = await this.userRepository.findAll();
-
-    for (const user of users) {
-      if (user.password && !user.password.startsWith('$2b$')) {
-        // Si no está hasheada
-        user.password = await bcrypt.hash(user.password, 10);
-        await this.userRepository.save(user);
-      }
-    }
-
-    return { message: 'Contraseñas hasheadas correctamente' };
-  }
   async createUser(
     createUserDto: CreateUserDto,
     actorUserId: number,

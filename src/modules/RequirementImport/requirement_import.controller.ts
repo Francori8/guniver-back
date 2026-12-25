@@ -7,6 +7,7 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { IsString } from 'class-validator';
 import { RequirementImportService } from './requirement_import.service';
 import { ApiAuth } from 'src/shared/Decorators/api_auth.decorator';
 import { ApiEndpoint } from 'src/shared/Decorators/api_endpoitn_documentation';
@@ -18,6 +19,7 @@ import { ConfirmRequirementImportResultDto } from './dto/confirm_requirement_imp
 import { PreviewRequirementImportResponseDto } from './dto/preview_requirement_import.response.dto';
 
 class PreviewRequirementImportBodyDto {
+  @IsString()
   html: string;
 }
 

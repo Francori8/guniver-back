@@ -1,8 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { UnexpectedErrorFilter } from './common/filters/unexpected-error.filter';
+import { createValidationPipe } from './common/pipes/validation.pipe';
 import { json, urlencoded } from 'express';
 
 async function bootstrap() {
@@ -25,11 +25,7 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   });
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-    }),
-  );
+  app.useGlobalPipes(createValidationPipe());
 
   app.useGlobalFilters(new UnexpectedErrorFilter());
 

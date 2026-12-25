@@ -21,7 +21,9 @@ export class User {
   @Property({ unique: true })
   email!: string;
 
-  @Property()
+  // hidden: nunca se serializa, aunque un endpoint devuelva la entidad con
+  // el user poblado (ej. GET /career-requests).
+  @Property({ hidden: true })
   password!: string;
 
   @Property()
@@ -39,10 +41,10 @@ export class User {
   @Property()
   isActive: boolean = true;
 
-  @Property({ nullable: true })
+  @Property({ nullable: true, hidden: true })
   inviteToken?: string;
 
-  @Property({ nullable: true })
+  @Property({ nullable: true, hidden: true })
   inviteTokenExpiresAt?: Date;
 
   @Property()
