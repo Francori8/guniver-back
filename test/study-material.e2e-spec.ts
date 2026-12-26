@@ -253,6 +253,33 @@ describe('StudyMaterial (e2e)', () => {
       expect(asAdmin.body.uploadedBy.email).toBe('student@guniver.test');
     });
 
+    it('GET /study-materials never returns the uploader email, only the pending queue does', async () => {
+      // un aporte ya aprobado, para que el listado del estudiante tenga uno con autor
+      const created = await createAs(studentToken, { title: 'Aporte aprobado' }).expect(201);
+      await request(app.getHttpServer())
+        .patch(`/study-materials/${created.body.id}/approve`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      for (const token of [otherStudentToken, adminToken]) {
+        const list = await request(app.getHttpServer())
+          .get(`/study-materials?subjectId=${subjectId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(list.body.some((m: any) => m.uploadedBy?.firstName === 'Student')).toBe(true);
+        expect(list.body.every((m: any) => m.uploadedBy?.email === undefined)).toBe(true);
+        expect(JSON.stringify(list.body)).not.toContain('@guniver.test');
+      }
+
+      // la cola de moderación (solo admin) sí lo muestra
+      await createAs(studentToken, { title: 'Pendiente para la cola' }).expect(201);
+      const pending = await request(app.getHttpServer())
+        .get('/study-materials/pending')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(pending.body.some((m: any) => m.uploadedBy?.email === 'student@guniver.test')).toBe(true);
+    });
+
     it('?uploaderId= of another student only lists their approved materials', async () => {
       const others = await request(app.getHttpServer())
         .get(`/study-materials?uploaderId=${studentId}`)
