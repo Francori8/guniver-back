@@ -6,12 +6,17 @@ import { ApiEndpoint } from 'src/shared/Decorators/api_endpoitn_documentation';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from 'src/shared/guards/jwt.guard';
 import { ApiAuth } from 'src/shared/Decorators/api_auth.decorator';
+import { RolesGuard } from 'src/shared/guards/role.guard';
+import { Roles } from 'src/shared/Decorators/roles.decorator';
+import { RoleName } from 'src/shared/Types/roles.enum';
 
 @ApiAuth()
 @Controller('role')
 export class RoleController {
   constructor(private readonly roleService: RoleService) {}
 
+  @UseGuards(RolesGuard)
+  @Roles(RoleName.ADMIN)
   @Post()
   @ApiEndpoint({
     summary: 'Crear un nuevo rol',

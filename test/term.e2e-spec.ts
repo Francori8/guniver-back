@@ -4,6 +4,7 @@ import { App } from 'supertest/types';
 import { RoleName } from '../src/shared/Types/roles.enum';
 import { University } from '../src/modules/University/university.entity';
 import { Career } from '../src/modules/Career/career.entity';
+import { Role } from '../src/modules/Role/role.entity';
 import {
   createTestApp,
   closeTestApp,
@@ -20,11 +21,12 @@ describe('Term (e2e)', () => {
   let otherStudentToken: string;
   let university: University;
   let career: Career;
+  let studentRole: Role;
 
   beforeAll(async () => {
     app = await createTestApp();
 
-    const studentRole = await seedRole(app, RoleName.STUDENT);
+    studentRole = await seedRole(app, RoleName.STUDENT);
 
     const student = await seedUser(app, {
       email: 'student@guniver.test',
@@ -118,6 +120,44 @@ describe('Term (e2e)', () => {
       .set('Authorization', `Bearer ${otherStudentToken}`)
       .send({ label: 'hack' })
       .expect(403);
+  });
+
+  it('POST /terms rejects an invalid period with 400', async () => {
+    await request(app.getHttpServer())
+      .post('/terms')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ careerId: career.id, year: 2025, period: 'tercero' })
+      .expect(400);
+  });
+
+  it('PUT /terms/:id ignores studentProfile in the body (no moving a term to another student)', async () => {
+    const victim = await seedUser(app, {
+      email: 'victim@guniver.test',
+      password: 'StudentPass123',
+      firstName: 'Victim',
+      lastName: 'Student',
+      role: studentRole,
+    });
+    const victimProfile = await seedStudentProfile(app, { user: victim, university, career });
+
+    const created = await request(app.getHttpServer())
+      .post('/terms')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ careerId: career.id, year: 2022, period: 'second' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .put(`/terms/${created.body.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ label: 'renombrado', studentProfile: victimProfile.id })
+      .expect(200);
+
+    // si el term se hubiera movido, findOwnedOrFail devolvería 403
+    const after = await request(app.getHttpServer())
+      .get(`/terms/${created.body.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(after.body.label).toBe('renombrado');
   });
 
   it('DELETE /terms/:id removes the term and its subject-progress in cascade', async () => {

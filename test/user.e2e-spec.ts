@@ -112,10 +112,17 @@ describe('User (e2e)', () => {
       .expect(404);
   });
 
-  it('GET /users lists all users for an authenticated user (paginated)', async () => {
-    const response = await request(app.getHttpServer())
+  it('GET /users is forbidden for a non-admin user', async () => {
+    await request(app.getHttpServer())
       .get('/users')
       .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
+  });
+
+  it('GET /users lists all users for an admin (paginated)', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/users')
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
     expect(Array.isArray(response.body.data)).toBe(true);
@@ -146,6 +153,97 @@ describe('User (e2e)', () => {
       .expect(200);
 
     expect(response.body.email).toBe('consulta@example.com');
+  });
+
+  it('GET /users/:id is forbidden for a non-admin user', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'ajeno@example.com',
+        password: 'Password123',
+        firstName: 'Ajeno',
+        lastName: 'Usuario',
+        roleId: studentRole.id,
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .get(`/users/${created.body.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
+  });
+
+  it('GET /users/:id never exposes the password hash', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'sinhash@example.com',
+        password: 'Password123',
+        firstName: 'Sin',
+        lastName: 'Hash',
+        roleId: studentRole.id,
+      })
+      .expect(201);
+
+    const response = await request(app.getHttpServer())
+      .get(`/users/${created.body.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    expect(JSON.stringify(response.body)).not.toContain('$2b$');
+    expect(response.body.password).toBeUndefined();
+  });
+
+  it('PUT /users/:id is forbidden for a non-admin user, even on their own account', async () => {
+    const me = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+
+    // escalada de privilegios: un estudiante intentando ponerse rol ADMIN
+    const adminRoleId = (
+      await request(app.getHttpServer())
+        .get('/role')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200)
+    ).body.find((r: any) => r.name === RoleName.ADMIN).id;
+
+    await request(app.getHttpServer())
+      .put(`/users/${me.body.user.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ roleId: adminRoleId })
+      .expect(403);
+
+    const after = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(after.body.user.role.name).toBe(RoleName.STUDENT);
+  });
+
+  it('PUT /users/:id ignores fields outside the DTO (isActive)', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'whitelist@example.com',
+        password: 'Password123',
+        firstName: 'White',
+        lastName: 'List',
+        roleId: studentRole.id,
+      })
+      .expect(201);
+
+    const response = await request(app.getHttpServer())
+      .put(`/users/${created.body.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ firstName: 'Cambiado', isActive: false })
+      .expect(200);
+
+    expect(response.body.firstName).toBe('Cambiado');
+    expect(response.body.isActive).toBe(true);
   });
 
   it('PUT /users/:id updates a user', async () => {

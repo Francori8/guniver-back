@@ -1,9 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { MikroORM } from '@mikro-orm/core';
 import cookieParser from 'cookie-parser';
 import * as bcrypt from 'bcrypt';
 import { AppModule } from '../../src/app.module';
+import { createValidationPipe } from '../../src/common/pipes/validation.pipe';
 import { RoleName } from '../../src/shared/Types/roles.enum';
 import { Role } from '../../src/modules/Role/role.entity';
 import { User } from '../../src/modules/User/user.entity';
@@ -24,7 +25,7 @@ export async function createTestApp(
 
   const app = moduleFixture.createNestApplication();
   app.use(cookieParser());
-  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  app.useGlobalPipes(createValidationPipe());
   await app.init();
 
   const orm = app.get(MikroORM);
@@ -116,6 +117,26 @@ export async function seedSubject(
   } as any);
   await em.persistAndFlush([subject, careerSubject]);
   return subject;
+}
+
+export async function seedCareerSubject(
+  app: INestApplication,
+  params: { name: string; career: Career },
+): Promise<CareerSubject> {
+  const em = forkEm(app);
+  const subject = em.create(Subject, {
+    name: params.name,
+    credits: 0,
+    hoursPerWeek: 0,
+  } as any);
+  const career = await em.findOneOrFail(Career, { id: params.career.id });
+  const careerSubject = em.create(CareerSubject, {
+    career,
+    subject,
+    credits: 0,
+  } as any);
+  await em.persistAndFlush([subject, careerSubject]);
+  return careerSubject;
 }
 
 export async function seedStudentProfile(

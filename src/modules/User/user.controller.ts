@@ -78,6 +78,8 @@ export class UserController {
       },
     ],
   })
+  @UseGuards(RolesGuard)
+  @Roles(RoleName.ADMIN)
   @Get()
   async findAll(@Query() query: PaginationQueryDto) {
     return this.userService.findAllPaginated(query.page ?? 1, query.limit ?? 20);
@@ -106,30 +108,11 @@ export class UserController {
       },
     ],
   })
+  @UseGuards(RolesGuard)
+  @Roles(RoleName.ADMIN)
   @Get(':id')
   async findOne(@Param('id') id: string): Promise<UserResponseDto> {
     return this.userService.findOne(+id);
-  }
-
-  @ApiEndpoint({
-    summary: 'Hashear contraseñas existentes',
-    description:
-      'Endpoint temporal para hashear todas las contraseñas existentes en la base de datos. Solo para uso administrativo.',
-    secured: true,
-    responses: [
-      {
-        status: 200,
-        description: 'Contraseñas hasheadas exitosamente',
-      },
-      {
-        status: 500,
-        description: 'Error interno del servidor',
-      },
-    ],
-  })
-  @Post('hash-passwords')
-  async hashPasswords() {
-    return this.userService.hashExistingPasswords();
   }
 
   @ApiEndpoint({
@@ -164,6 +147,8 @@ export class UserController {
       },
     ],
   })
+  @UseGuards(RolesGuard)
+  @Roles(RoleName.ADMIN)
   @Put(':id')
   async update(
     @Param('id') id: string,
