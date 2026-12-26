@@ -26,6 +26,9 @@ export class AuthController {
     private userService: UserService,
   ) {}
 
+  // Freno a la fuerza bruta de contraseñas. El throttler global corre antes
+  // que LocalAuthGuard, así que cuenta también los intentos fallidos.
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(LocalAuthGuard)
   @Post('login')
   @ApiOperation({ summary: 'Iniciar sesión con email y contraseña' })
@@ -84,12 +87,14 @@ export class AuthController {
   @ApiOperation({ summary: 'Cambiar la contraseña estando logueado (requiere la actual)' })
   @ApiBody({ type: ChangePasswordDto })
   async changePassword(@Request() req, @Body() dto: ChangePasswordDto) {
-    await this.authService.changePassword(
+    // Los tokens anteriores quedan invalidados: el front reemplaza el suyo
+    // por este para no cerrar la sesión actual.
+    const { access_token } = await this.authService.changePassword(
       req.user.userId,
       dto.currentPassword,
       dto.newPassword,
     );
-    return { message: 'Contraseña actualizada exitosamente' };
+    return { access_token, message: 'Contraseña actualizada exitosamente' };
   }
 
   @Post('logout')

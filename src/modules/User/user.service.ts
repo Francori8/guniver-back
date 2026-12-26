@@ -138,6 +138,9 @@ export class UserService {
     this.userRepository.assign(user, rest, { ignoreUndefined: true });
     if (password) {
       user.password = await bcrypt.hash(password, 10);
+      // Un admin reseteando la contraseña cierra las sesiones abiertas.
+      // El cambio de rol no hace falta: JwtStrategy lee el rol de la base.
+      user.tokenVersion += 1;
     }
     await this.userRepository.save(user);
 

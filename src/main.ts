@@ -1,34 +1,11 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { UnexpectedErrorFilter } from './common/filters/unexpected-error.filter';
-import { createValidationPipe } from './common/pipes/validation.pipe';
-import { json, urlencoded } from 'express';
+import { configureApp } from './common/configure-app';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-
-  // Aumentar límite del body (por defecto 100kb) para imports grandes de HTML/JSON
-  app.use(json({ limit: '10mb' }));
-  app.use(urlencoded({ extended: true, limit: '10mb' }));
-
-  // Configurar CORS para permitir requests desde el frontend
-  const allowedOrigins = [
-    'http://localhost:3001',
-    'http://localhost:3011',
-    'http://192.168.1.61:3001',
-    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
-  ];
-  app.enableCors({
-    origin: allowedOrigins,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
-  });
-
-  app.useGlobalPipes(createValidationPipe());
-
-  app.useGlobalFilters(new UnexpectedErrorFilter());
-
+function setupSwagger(app: NestExpressApplication) {
   const config = new DocumentBuilder()
     .setTitle('Guniverse')
     .setDescription('La descripción de mi API increíble')
@@ -64,6 +41,36 @@ async function bootstrap() {
       docExpansion: 'none',
     },
   });
+}
+
+async function bootstrap() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  configureApp(app);
+
+  // Configurar CORS para permitir requests desde el frontend
+  const allowedOrigins = [
+    'http://localhost:3001',
+    'http://localhost:3011',
+    'http://192.168.1.61:3001',
+    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+  ];
+  app.enableCors({
+    origin: allowedOrigins,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+  });
+
+  app.useGlobalFilters(new UnexpectedErrorFilter());
+
+  // En producción la documentación expone el mapa completo de la API: se
+  // publica solo si se pide explícitamente con SWAGGER_ENABLED=true.
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    process.env.SWAGGER_ENABLED === 'true'
+  ) {
+    setupSwagger(app);
+  }
 
   await app.listen(process.env.PORT ?? 3000);
 }

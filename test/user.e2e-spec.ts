@@ -155,6 +155,13 @@ describe('User (e2e)', () => {
     expect(response.body.email).toBe('consulta@example.com');
   });
 
+  it('GET /users rejects a page size above the maximum', async () => {
+    await request(app.getHttpServer())
+      .get('/users?limit=1000000')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
   it('GET /users/:id is forbidden for a non-admin user', async () => {
     const created = await request(app.getHttpServer())
       .post('/users')

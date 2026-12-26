@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { RoleName } from '../src/shared/Types/roles.enum';
+import { MailService } from '../src/modules/Mail/mail.service';
+import { hashToken } from '../src/modules/Auth/token.util';
 import {
   createTestApp,
   closeTestApp,
@@ -9,6 +11,17 @@ import {
   seedUser,
   findUserByEmail,
 } from './utils/e2e-setup';
+
+// La base solo guarda el hash: el token en claro se toma del link del mail.
+function captureResetToken(app: INestApplication) {
+  const spy = jest
+    .spyOn(app.get(MailService), 'sendPasswordResetEmail')
+    .mockResolvedValue(undefined);
+  return {
+    token: () => new URL(spy.mock.calls.at(-1)![2]).searchParams.get('token')!,
+    restore: () => spy.mockRestore(),
+  };
+}
 
 describe('Auth (e2e)', () => {
   let app: INestApplication<App>;
@@ -88,15 +101,19 @@ describe('Auth (e2e)', () => {
       .expect(201);
   });
 
-  it('POST /auth/forgot-password sets a reset token on the user', async () => {
+  it('POST /auth/forgot-password stores only the hash of the reset token', async () => {
+    const mail = captureResetToken(app);
     await request(app.getHttpServer())
       .post('/auth/forgot-password')
       .send({ email: 'admin@guniver.test' })
       .expect(201);
 
+    const token = mail.token();
+    mail.restore();
     const user = await findUserByEmail(app, 'admin@guniver.test');
-    expect(user?.inviteToken).toBeDefined();
-    expect(user?.inviteTokenExpiresAt).toBeDefined();
+    expect(user?.passwordResetToken).toBe(hashToken(token));
+    expect(user?.passwordResetToken).not.toBe(token);
+    expect(user?.passwordResetTokenExpiresAt).toBeDefined();
   }, 10000);
 
   it('POST /auth/reset-password rejects an invalid token', async () => {
@@ -107,13 +124,14 @@ describe('Auth (e2e)', () => {
   });
 
   it('POST /auth/reset-password sets a new password and logs the user in', async () => {
+    const mail = captureResetToken(app);
     await request(app.getHttpServer())
       .post('/auth/forgot-password')
       .send({ email: 'admin@guniver.test' })
       .expect(201);
 
-    const user = await findUserByEmail(app, 'admin@guniver.test');
-    const token = user!.inviteToken!;
+    const token = mail.token();
+    mail.restore();
 
     const response = await request(app.getHttpServer())
       .post('/auth/reset-password')

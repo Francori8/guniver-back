@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/core';
 import { BaseRepository } from 'src/shared/base-repository';
 import { User } from 'src/modules/User/user.entity';
+import { hashToken } from 'src/modules/Auth/token.util';
 
 @Injectable()
 export class UserRepository extends BaseRepository<User> {
@@ -65,6 +66,16 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   async findByInviteToken(inviteToken: string): Promise<User | null> {
-    return this.findOne({ inviteToken }, { populate: ['role'] });
+    return this.findOne(
+      { inviteToken: hashToken(inviteToken) },
+      { populate: ['role'] },
+    );
+  }
+
+  async findByPasswordResetToken(resetToken: string): Promise<User | null> {
+    return this.findOne(
+      { passwordResetToken: hashToken(resetToken) },
+      { populate: ['role'] },
+    );
   }
 }

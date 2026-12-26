@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
-import { EmailBuilder } from './email-builder';
+import { EmailBuilder, escapeHtml } from './email-builder';
 import { UserRepository } from '../User/user.repository';
 import { RoleName } from 'src/shared/Types/roles.enum';
 
@@ -23,13 +23,19 @@ export class MailService {
     this.resend = new Resend(apiKey || 're_dummy_key');
   }
 
+  /**
+   * `withBcc: false` para mails con links de un solo uso (activación, reset):
+   * la casilla de RESEND_BCC no debe recibir links válidos para entrar a
+   * cuentas ajenas.
+   */
   private async send(
     to: string | string[],
     subject: string,
     html: string,
+    { withBcc = true }: { withBcc?: boolean } = {},
   ): Promise<void> {
     const from = this.configService.get('EMAIL_FROM') || 'onboarding@resend.dev';
-    const bcc = this.configService.get('RESEND_BCC');
+    const bcc = withBcc ? this.configService.get('RESEND_BCC') : undefined;
 
     const { to: finalTo, subject: finalSubject } = this.redirectIfNotProduction(
       to,
@@ -111,9 +117,13 @@ export class MailService {
       .subject('Nueva solicitud de acceso')
       .heading('Tenés una nueva solicitud de acceso')
       .paragraph(
-        `<strong>${request.firstName} ${request.lastName}</strong> (${request.email}) pidió acceso a Guniverse.`,
+        `<strong>${escapeHtml(request.firstName)} ${escapeHtml(request.lastName)}</strong> (${escapeHtml(request.email)}) pidió acceso a Guniverse.`,
       )
-      .paragraph(request.message ? `Mensaje: "${request.message}"` : 'Sin mensaje adicional.');
+      .paragraph(
+        request.message
+          ? `Mensaje: "${escapeHtml(request.message)}"`
+          : 'Sin mensaje adicional.',
+      );
 
     if (frontendUrl) {
       builder.button('Ver solicitudes', `${frontendUrl}/admin/access-requests`);
@@ -137,7 +147,7 @@ export class MailService {
       .subject('Nueva solicitud de carrera')
       .heading('Un alumno pidió sumar una carrera')
       .paragraph(
-        `<strong>${request.firstName} ${request.lastName}</strong> (${request.email}) pidió sumar la carrera <strong>${request.careerName}</strong> (${request.universityName}).`,
+        `<strong>${escapeHtml(request.firstName)} ${escapeHtml(request.lastName)}</strong> (${escapeHtml(request.email)}) pidió sumar la carrera <strong>${escapeHtml(request.careerName)}</strong> (${escapeHtml(request.universityName)}).`,
       );
 
     if (frontendUrl) {
@@ -161,7 +171,7 @@ export class MailService {
       .subject('Nuevo material pendiente de revisión')
       .heading('Un estudiante subió un apunte')
       .paragraph(
-        `<strong>${material.uploaderFirstName} ${material.uploaderLastName}</strong> subió "${material.title}" para ${material.subjectName}, pendiente de aprobación.`,
+        `<strong>${escapeHtml(material.uploaderFirstName)} ${escapeHtml(material.uploaderLastName)}</strong> subió "${escapeHtml(material.title)}" para ${escapeHtml(material.subjectName)}, pendiente de aprobación.`,
       );
 
     if (frontendUrl) {
@@ -180,7 +190,7 @@ export class MailService {
   ): Promise<void> {
     const { subject, html } = new EmailBuilder()
       .subject('Activá tu cuenta en Guniverse')
-      .heading(`¡Bienvenido/a a Guniverse, ${firstName}!`)
+      .heading(`¡Bienvenido/a a Guniverse, ${escapeHtml(firstName)}!`)
       .paragraph(
         'Tu solicitud de acceso fue aprobada. Hacé clic en el siguiente botón para crear tu contraseña y activar tu cuenta.',
       )
@@ -188,7 +198,7 @@ export class MailService {
       .paragraph('Este link vence en 72 horas.')
       .build();
 
-    await this.send(email, subject, html);
+    await this.send(email, subject, html, { withBcc: false });
   }
 
   async sendPasswordResetEmail(
@@ -198,7 +208,7 @@ export class MailService {
   ): Promise<void> {
     const { subject, html } = new EmailBuilder()
       .subject('Restablecé tu contraseña en Guniverse')
-      .heading(`Hola, ${firstName}`)
+      .heading(`Hola, ${escapeHtml(firstName)}`)
       .paragraph(
         'Pediste restablecer tu contraseña. Hacé clic en el siguiente botón para elegir una nueva.',
       )
@@ -206,6 +216,6 @@ export class MailService {
       .paragraph('Si vos no pediste esto, podés ignorar este mail. Este link vence en 1 hora.')
       .build();
 
-    await this.send(email, subject, html);
+    await this.send(email, subject, html, { withBcc: false });
   }
 }

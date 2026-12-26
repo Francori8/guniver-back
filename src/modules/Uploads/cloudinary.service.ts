@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary } from 'cloudinary';
 
+// Todo publicId generado por uploadBuffer empieza con esta carpeta.
+export const CLOUDINARY_UPLOAD_FOLDER = 'guniver/study-materials';
+
 @Injectable()
 export class CloudinaryService {
   private readonly logger = new Logger(CloudinaryService.name);
@@ -35,7 +38,7 @@ export class CloudinaryService {
           // 'authenticated' + URL firmada esquiva el bloqueo por defecto que
           // Cloudinary aplica a la entrega pública de PDF/ZIP en cuentas nuevas.
           type: 'authenticated',
-          folder: 'guniver/study-materials',
+          folder: CLOUDINARY_UPLOAD_FOLDER,
           filename_override: filename,
         },
         (error, result) => {

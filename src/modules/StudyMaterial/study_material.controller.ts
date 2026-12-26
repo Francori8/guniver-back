@@ -101,6 +101,7 @@ export class StudyMaterialController {
     if (uploaderId) filters.uploaderId = +uploaderId;
     if (popular) filters.popular = popular === 'true';
     filters.onlyApproved = getRoleName(req.user.role) !== RoleName.ADMIN;
+    filters.viewerId = req.user.userId;
     return this.studyMaterialService.findAll(filters);
   }
 
@@ -157,8 +158,14 @@ export class StudyMaterialController {
     ],
   })
   @Get(':id')
-  async findOne(@Param('id') id: string): Promise<StudyMaterialResponseDto> {
-    return this.studyMaterialService.findOne(+id);
+  async findOne(
+    @Param('id') id: string,
+    @Request() req,
+  ): Promise<StudyMaterialResponseDto> {
+    return this.studyMaterialService.findOne(+id, {
+      userId: req.user.userId,
+      isAdmin: getRoleName(req.user.role) === RoleName.ADMIN,
+    });
   }
 
   @ApiEndpoint({

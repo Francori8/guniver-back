@@ -41,9 +41,16 @@ export class StudyMaterialRepository extends BaseRepository<StudyMaterial> {
     );
   }
 
-  async findByUploader(userId: number): Promise<StudyMaterial[]> {
+  async findByUploader(
+    userId: number,
+    onlyApproved = false,
+  ): Promise<StudyMaterial[]> {
     return this.find(
-      { uploadedBy: userId, deletedAt: null },
+      {
+        uploadedBy: userId,
+        deletedAt: null,
+        ...(onlyApproved ? { status: MaterialStatus.APPROVED } : {}),
+      },
       { populate: ['subject'] },
     );
   }
