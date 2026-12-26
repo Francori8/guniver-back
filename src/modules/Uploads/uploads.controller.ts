@@ -9,6 +9,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
+import { isUtf8 } from 'buffer';
 import { ApiAuth } from 'src/shared/Decorators/api_auth.decorator';
 import { ApiEndpoint } from 'src/shared/Decorators/api_endpoitn_documentation';
 import { RoleName } from 'src/shared/Types/roles.enum';
@@ -35,9 +36,18 @@ const STUDENT_FILE_SIGNATURES: Record<string, number[]> = {
   '.jpeg': JPEG,
   '.png': PNG,
 };
-const STUDENT_ALLOWED_EXTENSIONS = Object.keys(STUDENT_FILE_SIGNATURES);
+// .md y .txt no tienen firma: se exige texto UTF-8 sin bytes nulos, que deja
+// afuera binarios renombrados y es la codificación con la que los lee el front.
+const STUDENT_TEXT_EXTENSIONS = ['.md', '.txt'];
+const STUDENT_ALLOWED_EXTENSIONS = [
+  ...Object.keys(STUDENT_FILE_SIGNATURES),
+  ...STUDENT_TEXT_EXTENSIONS,
+];
 
 function contentMatchesExtension(buffer: Buffer, extension: string): boolean {
+  if (STUDENT_TEXT_EXTENSIONS.includes(extension)) {
+    return isUtf8(buffer) && !buffer.includes(0);
+  }
   const signature = STUDENT_FILE_SIGNATURES[extension];
   return !!signature && signature.every((byte, i) => buffer[i] === byte);
 }
@@ -50,7 +60,7 @@ export class UploadsController {
   @ApiEndpoint({
     summary: 'Subir un archivo',
     description:
-      'Sube un archivo a Cloudinary y devuelve la URL resultante, para usarla luego como resourceUrl de un StudyMaterial. Estudiantes tienen límites más estrictos que admins (10MB, solo PDF/docs/imágenes) que un admin (20MB, sin restricción de extensión).',
+      'Sube un archivo a Cloudinary y devuelve la URL resultante, para usarla luego como resourceUrl de un StudyMaterial. Estudiantes tienen límites más estrictos que admins (10MB, solo PDF/docs/imágenes/Markdown/texto) que un admin (20MB, sin restricción de extensión).',
     secured: true,
     responses: [
       { status: 201, description: 'Archivo subido exitosamente' },
@@ -90,7 +100,9 @@ export class UploadsController {
       }
       if (!contentMatchesExtension(file.buffer, extension)) {
         throw new BadRequestException(
-          `El contenido del archivo no corresponde a un ${extension}. Exportalo de nuevo o subilo en otro formato.`,
+          STUDENT_TEXT_EXTENSIONS.includes(extension)
+            ? `El archivo ${extension} tiene que ser texto en UTF-8. Guardalo con esa codificación o subilo en otro formato.`
+            : `El contenido del archivo no corresponde a un ${extension}. Exportalo de nuevo o subilo en otro formato.`,
         );
       }
     }

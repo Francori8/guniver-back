@@ -105,6 +105,33 @@ describe('Uploads (e2e)', () => {
     expect(response.body.message).toContain('no corresponde a un .pdf');
   });
 
+  it('a student can upload a UTF-8 Markdown or text file', async () => {
+    for (const filename of ['resumen.md', 'notas.txt']) {
+      const response = await request(app.getHttpServer())
+        .post('/uploads')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .attach('file', Buffer.from('# Unidad 1\nAnálisis y diseño, año 2026\n', 'utf8'), filename)
+        .expect(201);
+
+      expect(response.body.url).toContain(filename);
+    }
+  });
+
+  it('a student cannot upload a binary or non-UTF-8 file as .txt', async () => {
+    const binary = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
+    const latin1 = Buffer.from('Análisis y diseño', 'latin1');
+
+    for (const content of [binary, latin1]) {
+      const response = await request(app.getHttpServer())
+        .post('/uploads')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .attach('file', content, 'notas.txt')
+        .expect(400);
+
+      expect(response.body.message).toContain('texto en UTF-8');
+    }
+  });
+
   it('a student cannot upload a disallowed extension', async () => {
     const response = await request(app.getHttpServer())
       .post('/uploads')
